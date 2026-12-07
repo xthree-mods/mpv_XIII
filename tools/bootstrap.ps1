@@ -410,18 +410,6 @@ function Invoke-Bootstrap {
         foreach ($name in @('ffmpeg.exe', 'ffprobe.exe', 'ffplay.exe')) {
             Copy-Item -LiteralPath (Join-Path $ffmpegExe[0].DirectoryName $name) -Destination (Join-Path $payload $name)
         }
-        $uoscMain = Get-Content -LiteralPath (Join-Path $config 'scripts/uosc/main.lua') -Raw
-        if ($uoscMain -notmatch "local uosc_version = '([0-9.]+)'") { throw 'Cannot determine bundled uosc version.' }
-        $uosc = Get-Release 'tomasklaen/uosc' $Matches[1]
-        $uoscAsset = Select-Asset $uosc '^uosc\.zip$'
-        $uoscZip = Get-VerifiedAsset $uoscAsset $assetDirectory
-        $uoscExtract = Join-Path $work 'uosc'
-        Expand-SafeZip $uoscZip $uoscExtract
-        $ziggy = @(Get-ChildItem -LiteralPath $uoscExtract -Filter ziggy-windows.exe -File -Recurse)
-        if ($ziggy.Count -ne 1) { throw 'Expected one matching uosc Windows helper.' }
-        $ziggyTarget = Get-SafePath $config 'scripts/uosc/bin/ziggy-windows.exe'
-        [IO.Directory]::CreateDirectory((Split-Path $ziggyTarget -Parent)) | Out-Null
-        Copy-Item -LiteralPath $ziggy[0].FullName -Destination $ziggyTarget
         Write-Utf8 (Join-Path $payload 'launch.cmd') "@echo off`r`nsetlocal`r`nset `"PATH=%~dp0;%PATH%`"`r`n`"%~dp0mpv.exe`" %*`r`n"
         $versions = @{}
         foreach ($tool in @('mpv', 'ffmpeg', 'ffprobe')) {
@@ -440,7 +428,7 @@ function Invoke-Bootstrap {
             throw "Configuration validation failed: $configCheck"
         }
         Assert-NotRunning $root
-        $components = @{architecture='x64'; configCommit=$commit.sha; configTree=$commit.commit.tree.sha; configRef=$ConfigRef; mpv=$mpv.tag_name; mpvAsset=$mpvAsset.name; mpvDigest=$mpvAsset.digest; ffmpeg=$ffmpeg.tag_name; ffmpegAsset=$ffmpegAsset.name; ffmpegDigest=$ffmpegAsset.digest; uosc=$uosc.tag_name; uoscDigest=$uoscAsset.digest; versions=$versions}
+        $components = @{architecture='x64'; configCommit=$commit.sha; configTree=$commit.commit.tree.sha; configRef=$ConfigRef; mpv=$mpv.tag_name; mpvAsset=$mpvAsset.name; mpvDigest=$mpvAsset.digest; ffmpeg=$ffmpeg.tag_name; ffmpegAsset=$ffmpegAsset.name; ffmpegDigest=$ffmpegAsset.digest; versions=$versions}
         Install-Tree $root $payload (Get-SafePath $root ".bootstrap/backups/$id") $components
         if (-not $NoPath) {
             try { Add-UserPath $root }
