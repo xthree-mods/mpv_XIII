@@ -14,12 +14,7 @@ take precedence over this document.
 | thumbfast | `scripts/thumbfast.lua` | github.com/po5/thumbfast | MPL-2.0 |
 | memo | `scripts/memo.lua` | github.com/po5/memo | GPL-3.0 |
 | quality-menu | `scripts/quality-menu.lua` | github.com/christoph-heinrich/mpv-quality-menu | GPL-2.0 |
-| evafast | `scripts/evafast.lua` | github.com/po5/evafast | no license declared upstream; verify before reuse |
 | sponsorblock_minimal | `scripts/sponsorblock_minimal.lua` | uosc extras / github.com/ajayyy/SponsorBlock data | LGPL-2.1 (bundled with uosc) |
-| reload | `scripts/reload.lua` | third-party mpv script, upstream to verify | unverified |
-| ytsub | `scripts/ytsub.lua` | third-party mpv script, upstream to verify | unverified |
-| cycle-commands | `scripts/cycle-commands.lua` | third-party mpv script, upstream to verify | unverified |
-| custom-scripts | `scripts/custom-scripts.lua` | third-party mpv script, upstream to verify | unverified |
 
 ## Shaders
 
@@ -38,8 +33,21 @@ take precedence over this document.
 | nlmeans | `shaders/nlmeans.glsl` | github.com/an3223/dotfiles | MIT |
 | hdeband | `shaders/hdeband.glsl` | github.com/an3223/dotfiles | LGPL-3.0+ |
 | adaptive-sharpen | `shaders/adaptive-sharpen.glsl` | bacondither | BSD 2-clause |
-| film-grain | `shaders/Film grain/` | mpv community shader | unverified; see file header |
 | vr-flat | `shaders/vr-flat.glsl` | this repository | GPL-3.0 |
+
+## Excluded (not part of the release payload)
+
+Components lacking a verified upstream license live under `_excluded/` and are
+treated as all-rights-reserved — they must not be redistributed. See
+`_excluded/README.md`.
+
+| Component | Path | License status |
+| --- | --- | --- |
+| evafast | `_excluded/scripts/evafast.lua` | no license declared upstream |
+| reload | `_excluded/scripts/reload.lua` | unverified |
+| ytsub | `_excluded/scripts/ytsub.lua` | unverified |
+| cycle-commands | `_excluded/scripts/cycle-commands.lua` | unverified |
+| film-grain | `_excluded/shaders/Film grain/` | unverified; see file header |
 
 ## Notes
 

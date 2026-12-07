@@ -1,3 +1,12 @@
+-- Misc small helpers: show active shaders, smart paste from clipboard.
+-- Copyright (c) 2026 taitoz
+-- SPDX-License-Identifier: GPL-3.0-or-later
+--
+-- This program is free software: you can redistribute it and/or modify
+-- it under the terms of the GNU General Public License as published by
+-- the Free Software Foundation, either version 3 of the License, or
+-- (at your option) any later version.
+
 -- 1. Show active shaders (clean, one per line)
 mp.register_script_message("show-shaders", function()
     local shaders = mp.get_property_native("glsl-shaders")
