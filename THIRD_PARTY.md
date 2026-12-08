@@ -9,7 +9,7 @@ take precedence over this document.
 
 | Component | Path | Upstream | License |
 | --- | --- | --- | --- |
-| uosc | `scripts/uosc/` | github.com/tomasklaen/uosc | LGPL-2.1 |
+| uosc | `scripts/uosc/` | github.com/tomasklaen/uosc | LGPL-2.1; local patches in `main.lua` marked `-- LOCAL PATCH` (removed ziggy-dependent menu entries) |
 | uosc fonts (icons/textures) | `fonts/uosc_*` | github.com/tomasklaen/uosc | LGPL-2.1 |
 | thumbfast | `scripts/thumbfast.lua` | github.com/po5/thumbfast | MPL-2.0 |
 | memo | `scripts/memo.lua` | github.com/po5/memo | GPL-3.0 |
