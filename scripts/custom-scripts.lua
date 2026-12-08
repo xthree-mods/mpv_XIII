@@ -42,3 +42,11 @@ mp.register_script_message("smart-paste", function(mode)
     mp.commandv("loadfile", text, append and "append-play" or "replace")
     mp.osd_message(append and "Added to playlist" or "Playing from clipboard")
 end)
+
+-- 3. PiP toggle (switches between the [pip] and [pip-off] profiles)
+local pip_on = false
+mp.register_script_message("toggle-pip", function()
+    pip_on = not pip_on
+    mp.commandv("apply-profile", pip_on and "pip" or "pip-off")
+    mp.osd_message("PiP: " .. (pip_on and "on" or "off"))
+end)
