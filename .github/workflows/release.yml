@@ -1,0 +1,113 @@
+# Release build: on a v* tag (or manual dispatch with a version input)
+# stages the payload, compiles the installer with pinned Inno Setup,
+# smoke-tests silent install/backup/uninstall in an isolated temp dir,
+# then publishes the EXE + SHA-256 to GitHub Releases.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (e.g. 0.1.0)
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+  INNO_SHA256: 9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $v = '${{ inputs.version }}' -replace '^v', ''
+          }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version: $v" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Install pinned Inno Setup
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:INNO_URL -OutFile "$env:TEMP\innosetup.exe"
+          $hash = (Get-FileHash "$env:TEMP\innosetup.exe" -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup hash mismatch: $hash" }
+          Start-Process "$env:TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          ./installer/stage.ps1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          & $iscc /DAppVersion=${{ steps.ver.outputs.version }} installer/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+
+      - name: Smoke test install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item installer/output/*.exe -ErrorAction Stop).FullName
+          $test = Join-Path $env:TEMP 'mpv-installer-smoke'
+          Remove-Item $test -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item $test -ItemType Directory -Force | Out-Null
+          New-Item "$test\mpv.exe" -ItemType File -Force | Out-Null
+
+          # clean install (no tasks: nothing touches registry or PATH)
+          & $setup /VERYSILENT "/DIR=$test" /TASKS= "/LOG=$env:TEMP\smoke-install.log" | Out-Null
+          if (-not (Test-Path "$test\portable_config\mpv.conf")) { throw 'install: portable_config missing' }
+          if (-not (Test-Path "$test\mpv-forward.exe")) { throw 'install: mpv-forward.exe missing' }
+          if (Test-Path "$test\portable_config\_excluded") { throw 'install: _excluded leaked into payload' }
+
+          # upgrade path: existing portable_config must be renamed to .backup-*
+          'marker' | Out-File "$test\portable_config\user-marker.txt" -Encoding ascii
+          & $setup /VERYSILENT "/DIR=$test" /TASKS= "/LOG=$env:TEMP\smoke-reinstall.log" | Out-Null
+          $bak = Get-Item "$test\portable_config.backup-*" -ErrorAction SilentlyContinue
+          if (-not $bak) { throw 'reinstall: backup directory not created' }
+          if (-not (Test-Path "$($bak.FullName)\user-marker.txt")) { throw 'reinstall: user file not preserved in backup' }
+          if (-not (Test-Path "$test\portable_config\mpv.conf")) { throw 'reinstall: new payload missing' }
+
+          # uninstall: payload removed, player binaries preserved
+          & "$test\unins000.exe" /VERYSILENT | Out-Null
+          if (Test-Path "$test\portable_config") { throw 'uninstall: portable_config left behind' }
+          if (-not (Test-Path "$test\mpv.exe")) { throw 'uninstall: mpv.exe must be preserved' }
+          Write-Host 'Smoke test passed'
+
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $exe = (Get-Item installer/output/*.exe -ErrorAction Stop)
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File "$($exe.FullName).sha256" -Encoding ascii
+          Write-Host "SHA-256: $hash"
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+        id: hash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpv-portable-config-${{ steps.ver.outputs.version }}
+          path: installer/output/*
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = (Get-Item installer/output/*.exe -ErrorAction Stop)
+          gh release create $env:GITHUB_REF_NAME `
+            "$($exe.FullName)" "$($exe.FullName).sha256" `
+            --title "mpv portable config ${{ steps.ver.outputs.version }}" `
+            --notes "Version ${{ steps.ver.outputs.version }} (commit $env:GITHUB_SHA).`n`nSHA-256: ${{ steps.hash.outputs.sha256 }}" `
+            --latest

@@ -1,0 +1,94 @@
+# PR/push checks: build the allowlisted staging tree, verify required
+# payload files and license texts, and make sure own configs carry no
+# references to excluded components. Also verifies the installer compiles.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions: {}
+
+env:
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+  INNO_SHA256: 9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732
+
+jobs:
+  payload-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stage installer payload
+        shell: pwsh
+        run: ./installer/stage.ps1
+
+      - name: Required payload files and license texts
+        shell: pwsh
+        run: |
+          $p = 'installer/stage/payload'
+          $required = @(
+            "$p/mpv.conf", "$p/input.conf", "$p/profiles.conf", "$p/vr_profiles.conf",
+            "$p/README.md", "$p/LICENSE", "$p/THIRD_PARTY.md",
+            "$p/scripts", "$p/shaders", "$p/script-opts", "$p/fonts", "$p/licenses",
+            "$p/licenses/GPL-3.0.txt", "$p/licenses/GPL-2.0.txt",
+            "$p/licenses/LGPL-2.1.txt", "$p/licenses/LGPL-3.0.txt",
+            "$p/licenses/MPL-2.0.txt", "$p/licenses/MIT.txt", "$p/licenses/BSD-2-Clause.txt",
+            'installer/stage/mpv-forward.exe'
+          )
+          $missing = @($required | Where-Object { -not (Test-Path $_) })
+          if ($missing) { throw "Missing required payload files: $($missing -join ', ')" }
+
+      - name: No excluded-component references in own configs
+        shell: pwsh
+        run: |
+          $files = @(
+            'installer/stage/payload/mpv.conf',
+            'installer/stage/payload/input.conf',
+            'installer/stage/payload/profiles.conf',
+            'installer/stage/payload/vr_profiles.conf',
+            'installer/stage/payload/scripts/custom-scripts.lua',
+            'installer/stage/payload/scripts/vr-detect.lua',
+            'installer/stage/payload/scripts/vr-look.lua',
+            'installer/stage/payload/scripts/ffprobe-info.lua',
+            'installer/stage/payload/scripts/color-temp.lua'
+          ) | Where-Object { Test-Path $_ }
+          $hits = $files | Select-String -Pattern 'evafast|ytsub|cycle-commands|reload\.lua|vr_rst|vr_vsr|film.?grain|ziggy|download-subtitles|bootstrap'
+          if ($hits) {
+            $hits | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line)" }
+            throw 'Excluded-component references found in payload configs'
+          }
+
+      - name: No bundled third-party binaries
+        shell: pwsh
+        run: |
+          $bins = Get-ChildItem 'installer/stage/payload' -Recurse -File |
+                  Where-Object { $_.Extension -in '.exe', '.dll', '.sys' }
+          if ($bins) { throw "Binaries found in payload: $($bins.Name -join ', ')" }
+          if (Test-Path 'installer/stage/payload/scripts/uosc/bin') { throw 'uosc/bin must not be staged' }
+
+  installer-compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Inno Setup
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:INNO_URL -OutFile "$env:TEMP\innosetup.exe"
+          $hash = (Get-FileHash "$env:TEMP\innosetup.exe" -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup hash mismatch: $hash" }
+          Start-Process "$env:TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+
+      - name: Stage and compile
+        shell: pwsh
+        run: |
+          ./installer/stage.ps1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe not found' }
+          & $iscc installer/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          $exe = Get-Item installer/output/*.exe -ErrorAction Stop
+          Write-Host "Built $($exe.Name) ($([math]::Round($exe.Length/1MB,1)) MB)"
