@@ -1,0 +1,29 @@
+# Normalize line endings: LF in the repo, platform-native in the worktree.
+* text=auto
+
+# Windows tooling files keep CRLF in the worktree (PS 5.1, ISCC, cmd).
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+*.iss   text eol=crlf
+
+# Explicit text types.
+*.conf  text
+*.lua   text
+*.glsl  text
+*.hook  text
+*.md    text
+*.txt   text
+*.yml   text
+*.yaml  text
+*.json  text
+*.rs    text
+*.toml  text
+
+# Binaries — never normalize.
+*.exe   binary
+*.dll   binary
+*.sys   binary
+*.pdb   binary
+*.otf   binary
+*.ttf   binary
