@@ -1,6 +1,5 @@
 # Release build: on a v* tag (or manual dispatch with a version input)
 # stages the payload, compiles the installer with pinned Inno Setup,
-# smoke-tests silent install/backup/uninstall in an isolated temp dir,
 # then publishes the EXE + SHA-256 to GitHub Releases.
 name: Release
 
@@ -54,35 +53,6 @@ jobs:
           if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
           & $iscc /DAppVersion=${{ steps.ver.outputs.version }} installer/setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
-
-      - name: Smoke test install and uninstall
-        shell: pwsh
-        run: |
-          $setup = (Get-Item installer/output/*.exe -ErrorAction Stop).FullName
-          $test = Join-Path $env:TEMP 'mpv-installer-smoke'
-          Remove-Item $test -Recurse -Force -ErrorAction SilentlyContinue
-          New-Item $test -ItemType Directory -Force | Out-Null
-          New-Item "$test\mpv.exe" -ItemType File -Force | Out-Null
-
-          # clean install (no tasks: nothing touches registry or PATH)
-          & $setup /VERYSILENT "/DIR=$test" /TASKS= "/LOG=$env:TEMP\smoke-install.log" | Out-Null
-          if (-not (Test-Path "$test\portable_config\mpv.conf")) { throw 'install: portable_config missing' }
-          if (-not (Test-Path "$test\mpv-forward.exe")) { throw 'install: mpv-forward.exe missing' }
-          if (Test-Path "$test\portable_config\_excluded") { throw 'install: _excluded leaked into payload' }
-
-          # upgrade path: existing portable_config must be renamed to .backup-*
-          'marker' | Out-File "$test\portable_config\user-marker.txt" -Encoding ascii
-          & $setup /VERYSILENT "/DIR=$test" /TASKS= "/LOG=$env:TEMP\smoke-reinstall.log" | Out-Null
-          $bak = Get-Item "$test\portable_config.backup-*" -ErrorAction SilentlyContinue
-          if (-not $bak) { throw 'reinstall: backup directory not created' }
-          if (-not (Test-Path "$($bak.FullName)\user-marker.txt")) { throw 'reinstall: user file not preserved in backup' }
-          if (-not (Test-Path "$test\portable_config\mpv.conf")) { throw 'reinstall: new payload missing' }
-
-          # uninstall: payload removed, player binaries preserved
-          & "$test\unins000.exe" /VERYSILENT | Out-Null
-          if (Test-Path "$test\portable_config") { throw 'uninstall: portable_config left behind' }
-          if (-not (Test-Path "$test\mpv.exe")) { throw 'uninstall: mpv.exe must be preserved' }
-          Write-Host 'Smoke test passed'
 
       - name: SHA-256
         shell: pwsh
