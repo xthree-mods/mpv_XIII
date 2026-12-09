@@ -342,8 +342,8 @@ function Invoke-Bootstrap {
     $mpvAsset = Select-Asset $mpv '^mpv-.*-x86_64-pc-windows-msvc\.zip$'
     $ffmpeg = Get-Release 'GyanD/codexffmpeg' $FFmpegVersion
     $ffmpegAsset = Select-Asset $ffmpeg '^ffmpeg-.*-full_build\.zip$'
-    $commit = Get-GitHub ('taitoz/mpv/commits/' + [Uri]::EscapeDataString($ConfigRef))
-    $tree = Get-GitHub "taitoz/mpv/git/trees/$($commit.commit.tree.sha)?recursive=1"
+    $commit = Get-GitHub ('xthree-mods/mpv/commits/' + [Uri]::EscapeDataString($ConfigRef))
+    $tree = Get-GitHub "xthree-mods/mpv/git/trees/$($commit.commit.tree.sha)?recursive=1"
     if ($tree.truncated) { throw 'Configuration tree was truncated by GitHub.' }
     if ($PlanOnly) {
         [pscustomobject]@{destination=$root; configCommit=$commit.sha; mpv=$mpvAsset.name; ffmpeg=$ffmpegAsset.name; addToUserPath=(-not $NoPath)}
@@ -370,7 +370,7 @@ function Invoke-Bootstrap {
         $config = Join-Path $payload 'portable_config'
         $configZip = Join-Path $work 'config.zip'
         Write-Host "Downloading configuration commit $($commit.sha)..."
-        Save-Download "https://api.github.com/repos/taitoz/mpv/zipball/$($commit.sha)" $configZip
+        Save-Download "https://api.github.com/repos/xthree-mods/mpv/zipball/$($commit.sha)" $configZip
         $configExtract = Join-Path $work 'config'
         Expand-SafeZip $configZip $configExtract
         $wrappers = @(Get-ChildItem -LiteralPath $configExtract -Directory)
