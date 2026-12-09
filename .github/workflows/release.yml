@@ -7,7 +7,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*.*.*']
+    tags: ['v*.*']
   workflow_dispatch:
     inputs:
       version:
@@ -36,7 +36,7 @@ jobs:
           } else {
             $v = '${{ inputs.version }}' -replace '^v', ''
           }
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version: $v" }
+          if ($v -notmatch '^\d+\.\d+(\.\d+)?$') { throw "Bad version: $v" }
           "version=$v" >> $env:GITHUB_OUTPUT
 
       - name: Install pinned Inno Setup
