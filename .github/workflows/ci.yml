@@ -69,12 +69,28 @@ jobs:
           if ($bins) { throw "Binaries found in payload: $($bins.Name -join ', ')" }
           if (Test-Path 'installer/stage/payload/scripts/uosc/bin') { throw 'uosc/bin must not be staged' }
 
+  # Compiles only on PRs or pushes that touch the installer itself —
+  # the real release build runs on v*.*.* tags (release.yml).
   installer-compile:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Check for installer-related changes
+        id: changed
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { "run=true" >> $env:GITHUB_OUTPUT }
+          else {
+            $files = git diff --name-only HEAD~1 HEAD
+            if ($files | Where-Object { $_ -match '^(installer/|\.github/)' }) { "run=true" >> $env:GITHUB_OUTPUT }
+            else { "run=false" >> $env:GITHUB_OUTPUT }
+          }
 
       - name: Install pinned Inno Setup
+        if: steps.changed.outputs.run == 'true'
         shell: pwsh
         run: |
           Invoke-WebRequest $env:INNO_URL -OutFile "$env:TEMP\innosetup.exe"
@@ -83,6 +99,7 @@ jobs:
           Start-Process "$env:TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
 
       - name: Stage and compile
+        if: steps.changed.outputs.run == 'true'
         shell: pwsh
         run: |
           ./installer/stage.ps1
