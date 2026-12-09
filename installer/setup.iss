@@ -58,8 +58,9 @@ const
 var
   DepsPage: TWizardPage;
   LblMpv, LblFfprobe, LblFfmpeg, LblSummary: TNewStaticText;
+  EdtMpv: TNewEdit;
   MpvExePath, FfprobePath, FfmpegPath, BackupDir: String;
-  WarnedOptional: Boolean;
+  WarnedOptional, ManualPathBad: Boolean;
 
 function FindOnPath(const ExeName: String): String;
 var
@@ -119,8 +120,10 @@ begin
     LblMpv.Caption := LblMpv.Caption + '   (required)';
   LblFfprobe.Caption := DepLine('ffprobe.exe', FfprobePath);
   LblFfmpeg.Caption := DepLine('ffmpeg.exe ', FfmpegPath);
-  if MpvExePath = '' then
-    LblSummary.Caption := 'mpv.exe is required. Install a build into the chosen folder or use "Locate mpv.exe...".'
+  if ManualPathBad then
+    LblSummary.Caption := 'The mpv.exe path entered above does not exist — fix it or clear the field for auto-detection.'
+  else if MpvExePath = '' then
+    LblSummary.Caption := 'mpv.exe is required. Install a build into the chosen folder or enter its path below.'
   else if (FfprobePath = '') or (FfmpegPath = '') then
     LblSummary.Caption := 'Optional tools missing: Ctrl+i metadata copy needs ffprobe; ffmpeg is used by external tooling. Playback itself is unaffected.'
   else
@@ -128,10 +131,19 @@ begin
 end;
 
 procedure RecheckDeps(Sender: TObject);
-var Dir: String;
+var Dir, Manual: String;
 begin
   Dir := WizardDirValue;
-  MpvExePath := FindExe(Dir, 'mpv.exe');
+  Manual := Trim(EdtMpv.Text);
+  ManualPathBad := (Manual <> '') and (not FileExists(Manual));
+  if (Manual <> '') and (not ManualPathBad) then
+  begin
+    MpvExePath := Manual;
+    if Lowercase(RemoveBackslash(ExtractFileDir(Manual))) <> Lowercase(RemoveBackslash(Dir)) then
+      WizardForm.DirEdit.Text := ExtractFileDir(Manual);
+  end
+  else
+    MpvExePath := FindExe(Dir, 'mpv.exe');
   FfprobePath := FindExe(Dir, 'ffprobe.exe');
   FfmpegPath := FindExe(Dir, 'ffmpeg.exe');
   UpdateDepLabels;
@@ -142,21 +154,16 @@ var F: String;
 begin
   if GetOpenFileName('Locate mpv.exe', F, '', 'mpv executable|mpv.exe|All files|*.*', '.exe') then
   begin
-    WizardForm.DirEdit.Text := ExtractFileDir(F);
+    EdtMpv.Text := F;
     RecheckDeps(nil);
   end;
 end;
 
-procedure OpenMpvLink(Sender: TObject);
+procedure OnLinkClick(Sender: TObject; const Link: String; LinkType: TSysLinkType);
 var Code: Integer;
 begin
-  ShellExec('open', UrlMpv, '', '', SW_SHOW, ewNoWait, Code);
-end;
-
-procedure OpenFfmpegLink(Sender: TObject);
-var Code: Integer;
-begin
-  ShellExec('open', UrlFfmpeg, '', '', SW_SHOW, ewNoWait, Code);
+  if LinkType = sltURL then
+    ShellExec('open', Link, '', '', SW_SHOW, ewNoWait, Code);
 end;
 
 procedure PlaceLabel(Lbl: TNewStaticText; T, W, H: Integer);
@@ -177,8 +184,9 @@ end;
 
 procedure InitializeWizard();
 var
-  LblHead: TNewStaticText;
-  BtnRecheck, BtnBrowse, BtnMpvLink, BtnFfmpegLink: TNewButton;
+  LblHead, LblPath: TNewStaticText;
+  BtnRecheck, BtnBrowse: TNewButton;
+  LnkMpv, LnkFfmpeg: TNewLinkLabel;
   SW: Integer;
 begin
   DepsPage := CreateCustomPage(wpSelectDir, 'Dependency check',
@@ -187,50 +195,70 @@ begin
 
   LblHead := TNewStaticText.Create(DepsPage);
   LblHead.Parent := DepsPage.Surface;
-  PlaceLabel(LblHead, 0, SW, 34);
+  PlaceLabel(LblHead, 0, SW, 30);
   LblHead.WordWrap := True;
   LblHead.Caption := 'This installer does not download or bundle mpv, ffmpeg or ffprobe. The selected folder and PATH were checked:';
 
   LblMpv := TNewStaticText.Create(DepsPage);
   LblMpv.Parent := DepsPage.Surface;
-  PlaceLabel(LblMpv, 40, SW, 16);
+  PlaceLabel(LblMpv, 34, SW, 16);
 
   LblFfprobe := TNewStaticText.Create(DepsPage);
   LblFfprobe.Parent := DepsPage.Surface;
-  PlaceLabel(LblFfprobe, 60, SW, 16);
+  PlaceLabel(LblFfprobe, 52, SW, 16);
 
   LblFfmpeg := TNewStaticText.Create(DepsPage);
   LblFfmpeg.Parent := DepsPage.Surface;
-  PlaceLabel(LblFfmpeg, 80, SW, 16);
+  PlaceLabel(LblFfmpeg, 70, SW, 16);
 
   LblSummary := TNewStaticText.Create(DepsPage);
   LblSummary.Parent := DepsPage.Surface;
-  PlaceLabel(LblSummary, 104, SW, 34);
+  PlaceLabel(LblSummary, 92, SW, 30);
   LblSummary.WordWrap := True;
 
-  BtnRecheck := TNewButton.Create(DepsPage);
-  BtnRecheck.Parent := DepsPage.Surface;
-  PlaceButton(BtnRecheck, 0, 146, 120);
-  BtnRecheck.Caption := 'Re-check';
-  BtnRecheck.OnClick := @RecheckDeps;
+  LblPath := TNewStaticText.Create(DepsPage);
+  LblPath.Parent := DepsPage.Surface;
+  PlaceLabel(LblPath, 126, SW, 14);
+  LblPath.Caption := 'mpv.exe path (optional — overrides detection):';
+
+  EdtMpv := TNewEdit.Create(DepsPage);
+  EdtMpv.Parent := DepsPage.Surface;
+  EdtMpv.Left := 0;
+  EdtMpv.Top := 142;
+  EdtMpv.Width := SW - 42;
 
   BtnBrowse := TNewButton.Create(DepsPage);
   BtnBrowse.Parent := DepsPage.Surface;
-  PlaceButton(BtnBrowse, 128, 146, 150);
-  BtnBrowse.Caption := 'Locate mpv.exe...';
+  BtnBrowse.Left := SW - 36;
+  BtnBrowse.Top := 141;
+  BtnBrowse.Width := 36;
+  BtnBrowse.Height := 24;
+  BtnBrowse.Caption := '...';
   BtnBrowse.OnClick := @BrowseMpv;
 
-  BtnMpvLink := TNewButton.Create(DepsPage);
-  BtnMpvLink.Parent := DepsPage.Surface;
-  PlaceButton(BtnMpvLink, 0, 178, 150);
-  BtnMpvLink.Caption := 'mpv builds (mpv.io)';
-  BtnMpvLink.OnClick := @OpenMpvLink;
+  BtnRecheck := TNewButton.Create(DepsPage);
+  BtnRecheck.Parent := DepsPage.Surface;
+  PlaceButton(BtnRecheck, 0, 174, 110);
+  BtnRecheck.Caption := 'Re-check';
+  BtnRecheck.OnClick := @RecheckDeps;
 
-  BtnFfmpegLink := TNewButton.Create(DepsPage);
-  BtnFfmpegLink.Parent := DepsPage.Surface;
-  PlaceButton(BtnFfmpegLink, 158, 178, 190);
-  BtnFfmpegLink.Caption := 'ffmpeg + ffprobe (gyan.dev)';
-  BtnFfmpegLink.OnClick := @OpenFfmpegLink;
+  LnkMpv := TNewLinkLabel.Create(DepsPage);
+  LnkMpv.Parent := DepsPage.Surface;
+  LnkMpv.Left := 120;
+  LnkMpv.Top := 176;
+  LnkMpv.Width := SW - 120;
+  LnkMpv.Height := 16;
+  LnkMpv.Caption := 'mpv builds: <a href="' + UrlMpv + '">' + UrlMpv + '</a>';
+  LnkMpv.OnLinkClick := @OnLinkClick;
+
+  LnkFfmpeg := TNewLinkLabel.Create(DepsPage);
+  LnkFfmpeg.Parent := DepsPage.Surface;
+  LnkFfmpeg.Left := 120;
+  LnkFfmpeg.Top := 194;
+  LnkFfmpeg.Width := SW - 120;
+  LnkFfmpeg.Height := 16;
+  LnkFfmpeg.Caption := 'ffmpeg + ffprobe: <a href="' + UrlFfmpeg + '">' + UrlFfmpeg + '</a>';
+  LnkFfmpeg.OnLinkClick := @OnLinkClick;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -243,7 +271,7 @@ begin
     if MpvExePath = '' then
     begin
       MsgBox('mpv.exe was not found in the selected folder or on PATH.' + #13#10 +
-             'Install an mpv build first, or use "Locate mpv.exe..." to point at an existing copy.',
+             'Install an mpv build first, or enter its full path in the mpv.exe field.',
              mbError, MB_OK);
       Result := False;
     end
