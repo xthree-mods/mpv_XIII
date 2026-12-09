@@ -1,6 +1,7 @@
 # Release build: on a v* tag (or manual dispatch with a version input)
 # stages the payload, compiles the installer with pinned Inno Setup,
-# then publishes the EXE + SHA-256 to GitHub Releases.
+# signs the EXE through SignPath (tag runs only), then publishes
+# the EXE + SHA-256 to GitHub Releases.
 name: Release
 
 on:
@@ -54,12 +55,45 @@ jobs:
           & $iscc /DAppVersion=${{ steps.ver.outputs.version }} installer/setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
 
+      - name: Upload unsigned installer
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: installer/output/*.exe
+          retention-days: 1
+
+      # SignPath: sends the artifact above to their signing service and
+      # writes the signed file to signed/. Only on tag releases.
+      - name: Sign installer via SignPath
+        if: github.ref_type == 'tag'
+        id: signpath
+        uses: SignPath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: xhtree-mods
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: initial
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          output-artifact-directory: signed
+          skip-decompress: true
+
+      - name: Locate installer (signed when available)
+        id: exe
+        shell: pwsh
+        run: |
+          $exe = Get-Item signed/*.exe -ErrorAction SilentlyContinue
+          if (-not $exe) { $exe = Get-Item installer/output/*.exe -ErrorAction Stop }
+          Write-Host "Using $($exe.FullName)"
+          "path=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+
       - name: SHA-256
         shell: pwsh
         run: |
-          $exe = (Get-Item installer/output/*.exe -ErrorAction Stop)
-          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($exe.Name)" | Out-File "$($exe.FullName).sha256" -Encoding ascii
+          $exe = '${{ steps.exe.outputs.path }}'
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $exe -Leaf)" | Out-File "$exe.sha256" -Encoding ascii
           Write-Host "SHA-256: $hash"
           "sha256=$hash" >> $env:GITHUB_OUTPUT
         id: hash
@@ -67,7 +101,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mpv-portable-config-${{ steps.ver.outputs.version }}
-          path: installer/output/*
+          path: |
+            ${{ steps.exe.outputs.path }}
+            ${{ steps.exe.outputs.path }}.sha256
 
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'
@@ -75,9 +111,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $exe = (Get-Item installer/output/*.exe -ErrorAction Stop)
+          $exe = '${{ steps.exe.outputs.path }}'
           gh release create $env:GITHUB_REF_NAME `
-            "$($exe.FullName)" "$($exe.FullName).sha256" `
+            "$exe" "$exe.sha256" `
             --title "mpv portable config ${{ steps.ver.outputs.version }}" `
             --notes "Version ${{ steps.ver.outputs.version }} (commit $env:GITHUB_SHA).`n`nSHA-256: ${{ steps.hash.outputs.sha256 }}" `
             --latest
