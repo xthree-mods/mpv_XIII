@@ -8,7 +8,8 @@ on:
     branches: [master]
   pull_request:
 
-permissions: {}
+permissions:
+  contents: read
 
 env:
   INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
