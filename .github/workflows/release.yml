@@ -1,7 +1,8 @@
 # Release build: on a v* tag (or manual dispatch with a version input)
 # stages the payload, compiles the installer with pinned Inno Setup,
-# signs the EXE through SignPath (tag runs only), then publishes
-# the EXE + SHA-256 to GitHub Releases.
+# then publishes the EXE + SHA-256 to GitHub Releases.
+# SignPath signing is planned; re-add its step once the certificate is
+# issued and the secrets are configured.
 name: Release
 
 on:
@@ -55,30 +56,9 @@ jobs:
           & $iscc /DAppVersion=${{ steps.ver.outputs.version }} installer/setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
 
-      - name: Upload unsigned installer
-        id: unsigned
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-installer
-          path: installer/output/*.exe
-          retention-days: 1
-
-      # SignPath: sends the artifact above to their signing service and
-      # writes the signed file to signed/. Only on tag releases.
-      - name: Sign installer via SignPath
-        if: github.ref_type == 'tag'
-        id: signpath
-        uses: SignPath/github-action-submit-signing-request@v1
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: xhtree-mods
-          signing-policy-slug: xhtree-mods
-          artifact-configuration-slug: initial
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
-          output-artifact-directory: signed
-          skip-decompress: true
-
+      # SignPath signing is planned but disabled until the certificate is
+      # issued and SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID secrets are
+      # configured. Signed artifacts would land in signed/ and take priority.
       - name: Locate installer (signed when available)
         id: exe
         shell: pwsh
